@@ -8,6 +8,11 @@ from toon import draw_toon, toon_glow, toon_walk, HR, HEAD_Y, HIP_Y, U as TU
 G = 40
 DX, DY = 0, 0          # world offset per depth row
 SR = 44100
+_x = np.arange(256) / 255.0
+LUT = np.clip(255 * (_x + 0.22 * (_x - 0.5) * (1 - abs(2 * _x - 1)) * 2 * 0.5 + 0.0), 0, 255).astype(np.int16)
+LUT = np.clip((LUT.astype(np.float32) - 128) * 1.08 + 126, 0, 255).astype(np.int16)
+_rg = np.random.default_rng(7)
+GRAIN = [(_rg.standard_normal((H, W)) * 4.5).astype(np.int16) for _ in range(4)]
 SFX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sfx')
 
 
@@ -602,19 +607,35 @@ def header(ctx, t, kicker, title, counter=None, until=99, glow=(1, 0.85, 0.4)):
         text(ctx, s, W / 2, 240, 60, col, prog(t, 1.0, 1.3) * a, glow=col, stroke=5)
 
 
+CUES = {}
+
+
+def _cue(kind, t0):
+    CUES[(kind, round(t0, 2))] = 1
+
+
 def caption(ctx, t, t0, t1, s, y=330, size=64, col=(1, 1, 1), glow=None, font=FONT):
     if t < t0 or t > t1 + 0.3:
         return
-    a = prog(t, t0, t0 + 0.2) * (1 - prog(t, t1, t1 + 0.3))
-    text(ctx, s, W / 2, y, size, col, a, font=font, stroke=7, glow=glow,
-         scale=lerp(1.3, 1, ease_out(prog(t, t0, t0 + 0.25))))
+    _cue('cap_big' if font == FONT and size >= 60 else 'cap', t0)
+    a = prog(t, t0, t0 + 0.08) * (1 - prog(t, t1, t1 + 0.22))
+    # viral pop: overshoot in, tiny settle wobble, quick squash out
+    k = prog(t, t0, t0 + 0.32)
+    sc = lerp(1.75, 1, back_out(k)) if k < 1 else 1 + 0.015 * math.sin((t - t0) * 6)
+    sc *= 1 - 0.25 * prog(t, t1, t1 + 0.22)
+    text(ctx, s, W / 2, y, size, col, a, font=font, stroke=9 if font == FONT else 7, glow=glow, scale=sc)
 
 
 def fading_stamp(ctx, t, t0, t1, s, x, y, size, col, rot=-0.05, sub=None):
     if t < t0 or t > t1 + 0.4:
         return
     k = 1 - prog(t, t1, t1 + 0.4)
+    _cue('stamp', t0)
     ctx.push_group()
+    # comic impact burst behind every verdict
+    from finale import burst
+    bk = ease_out(prog(t, t0, t0 + 0.18))
+    burst(ctx, x, y, size * 1.7 * bk * (1 + 0.04 * math.sin(t * 20)), n=13, fill=mix(col, (1, 0.85, 0.2), 0.45), seed=int(t0 * 7), inner=0.62, alpha=0.85)
     stamp(ctx, s, x, y, size, col, t - t0, rot=rot, sub=sub, sub_size=int(size * 0.6))
     ctx.pop_group_to_source(); ctx.paint_with_alpha(k)
 
@@ -748,7 +769,8 @@ class Video:
         punch = 0.0
         for (ts, amp, d) in self.shakes():
             if t >= ts:
-                punch += 0.0065 * amp * math.exp(-(t - ts) * 5.5) * min(1, (t - ts) / 0.05 + 0.2)
+                punch += 0.011 * amp * math.exp(-(t - ts) * 6.5) * min(1, (t - ts) / 0.04 + 0.2)
+        punch += 0.14 * math.exp(-t * 5)          # snap-zoom on the first frame
         return cx, cy, sc * (1 + punch)
 
     def frame(self, ctx, t):
@@ -810,10 +832,67 @@ class Video:
         self.overlay(ctx, t)
         if self.cta:
             self.cta.draw(ctx, t)
-        if t < 0.15:
-            ctx.set_source_rgba(0, 0, 0, 1 - t / 0.15); ctx.paint()
+        self.viral_overlay(ctx, t)
         if t > self.DUR - 0.5:
             ctx.set_source_rgba(0, 0, 0, prog(t, self.DUR - 0.5, self.DUR)); ctx.paint()
+
+    hook = 'WAIT FOR THE END'
+
+    def impacts(self):
+        return [ts for (ts, amp, d) in self.shakes() if amp >= 6]
+
+    def viral_overlay(self, ctx, t):
+        # impact frame: radial speed lines
+        for ts in self.impacts():
+            d = t - ts
+            if 0 <= d < 0.32:
+                k = 1 - d / 0.32
+                r = random.Random(int(ts * 100))
+                for i in range(34):
+                    a = i / 34 * 2 * math.pi + r.uniform(-0.05, 0.05)
+                    r0 = 520 + r.uniform(0, 160) - 120 * (1 - k)
+                    ctx.move_to(W / 2 + math.cos(a) * r0, H * 0.5 + math.sin(a) * r0)
+                    ctx.line_to(W / 2 + math.cos(a) * 1500, H * 0.5 + math.sin(a) * 1500)
+                    ctx.set_source_rgba(1, 1, 1, 0.55 * k); ctx.set_line_width(r.uniform(3, 10)); ctx.stroke()
+        # hook in the first seconds (retention)
+        if 0.25 < t < 3.2 and self.hook:
+            a = prog(t, 0.25, 0.4) * (1 - prog(t, 2.9, 3.2))
+            sc = lerp(1.6, 1, back_out(prog(t, 0.25, 0.55))) * (1 + 0.04 * math.sin(t * 9))
+            ctx.save(); ctx.translate(W / 2, 1640); ctx.scale(sc, sc)
+            w = text_width(ctx, self.hook, 40, FONT) + 70
+            rrect(ctx, -w / 2, -38, w, 76, 38); ctx.set_source_rgba(1, 0.2, 0.3, 0.92 * a); ctx.fill()
+            text(ctx, self.hook, 0, 0, 40, (1, 1, 1), a, stroke=0)
+            ctx.restore()
+        # opening punch: flash from white instead of a fade from black
+        if t < 0.2:
+            ctx.set_source_rgba(1, 1, 1, 0.9 * (1 - t / 0.2) ** 2); ctx.paint()
+        # retention progress bar
+        p = clamp(t / self.DUR)
+        ctx.rectangle(0, H - 12, W, 12); ctx.set_source_rgba(1, 1, 1, 0.12); ctx.fill()
+        g = cairo.LinearGradient(0, 0, W * p, 0)
+        g.add_color_stop_rgb(0, 1, 0.25, 0.35); g.add_color_stop_rgb(1, 1, 0.8, 0.25)
+        ctx.rectangle(0, H - 12, W * p, 12); ctx.set_source(g); ctx.fill()
+
+    def post(self, surf, t):
+        """grade every frame: punchier contrast + saturation, film grain, RGB split on impacts"""
+        surf.flush()
+        a = np.ndarray((H, W, 4), np.uint8, surf.get_data())
+        c = a[:, :, :3].astype(np.int16)
+        c = LUT[c]
+        g = (c[:, :, 2] * 77 + c[:, :, 1] * 150 + c[:, :, 0] * 29) >> 8
+        c = g[:, :, None] + ((c - g[:, :, None]) * 5 >> 2)
+        c += GRAIN[int(t * FPS) % len(GRAIN)][:, :, None]
+        ab = 0.0
+        for ts in self.impacts():
+            if 0 <= t - ts < 0.18:
+                ab = max(ab, 14 * (1 - (t - ts) / 0.18))
+        if ab >= 1:
+            k = int(ab)
+            c[:, :, 2] = np.roll(c[:, :, 2], k, axis=1)
+            c[:, :, 0] = np.roll(c[:, :, 0], -k, axis=1)
+        np.clip(c, 0, 255, out=c)
+        a[:, :, :3] = c.astype(np.uint8)
+        surf.mark_dirty()
 
     def to_screen(self, t, x, y):
         cx, cy, sc = self.cam(t)
@@ -846,6 +925,20 @@ class Video:
                         mx.add(rnd.choice(names), t, vol, rate=rnd.uniform(0.9, 1.12), pan=clamp((self.hip(ch, t)[0] - self.cam(t)[0]) / 900, -0.6, 0.6))
                     last = k
         self.audio(mx)
+        if not CUES:
+            # cues are collected while drawing: run the overlay once per frame without rendering pixels
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8); c = cairo.Context(surf)
+            for i in range(0, int(self.DUR * FPS), 2):
+                self.overlay(c, i / FPS)
+        for (kind, t0) in sorted(CUES):
+            if kind == 'cap_big':
+                mx.add('whoosh', max(0, t0 - 0.05), 0.35); mx.add('impact', t0 + 0.02, 0.22)
+            elif kind == 'cap':
+                mx.add('pop', t0, 0.3, rate=1.1)
+            elif kind == 'stamp':
+                mx.add('impact', t0, 0.45); mx.add('swoosh', max(0, t0 - 0.08), 0.3)
+        for ts in self.impacts():
+            mx.add('boom', ts, 0.25)
         if self.cta:
             self.cta.audio(mx)
         mx.write(path)
@@ -855,12 +948,12 @@ class Video:
         ctx = cairo.Context(surf)
         if stills:
             for tt in stills:
-                self.frame(ctx, tt); surf.write_to_png(f'{out}_{tt:05.2f}.png')
+                self.frame(ctx, tt); self.post(surf, tt); surf.write_to_png(f'{out}_{tt:05.2f}.png')
             return
         base = out[:-4]
         wr = Writer(base + '_v.mp4')
         for i in range(int(self.DUR * FPS)):
-            self.frame(ctx, i / FPS); wr.write(surf)
+            self.frame(ctx, i / FPS); self.post(surf, i / FPS); wr.write(surf)
         wr.close()
         self.build_audio(base + '_a.wav')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', base + '_v.mp4', '-i', base + '_a.wav', '-c:v', 'copy', '-c:a', 'aac',
