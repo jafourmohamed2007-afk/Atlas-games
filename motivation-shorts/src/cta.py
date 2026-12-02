@@ -189,7 +189,8 @@ def float_text(ctx, u, s, x, y, col, size=60):
 # ------------------------------------------------------------------ the CTA scene
 
 class CTA:
-    def __init__(self, kind, t0, col, title, sub, col2=None, dur=4.6, seed=1):
+    def __init__(self, kind, t0, col, title, sub, col2=None, dur=4.6, seed=1, snow=True):
+        self.snow = snow
         self.kind, self.t0, self.col, self.col2 = kind, t0, col, col2 or col
         self.title, self.sub, self.dur, self.seed = title, sub, dur, seed
         self.cues = []
@@ -374,7 +375,7 @@ class CTA:
             ctx.line_to(x0 + (n + 3) * gg, -n * r); ctx.line_to(x0 + (n + 3) * gg, 0); ctx.close_path()
             ctx.set_source_rgb(0.1, 0.1, 0.16); ctx.fill_preserve(); ctx.set_source_rgba(*self.col, 0.8); ctx.set_line_width(1.5); ctx.stroke()
             ctx.restore()
-        if k == 'like_snow':
+        if k == 'like_snow' and self.snow:
             r = random.Random(4)
             for _ in range(160):
                 x0_, y0_, sp = r.random(), r.random(), r.uniform(0.6, 1.5)

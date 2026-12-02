@@ -32,6 +32,7 @@ def jump_pose(t, t0, t1, x0, x1, apex, land_hang=True):
 class V(Video):
     DUR = END + 2.6 + 5.0
     theme = 'canyon'
+    hook = 'WHO JUMPS FIRST?'
 
     def make_cta(self):
         self.cta = CTA('jump_sub', END + 2.6, RC, 'JUMP FIRST.', 'hit subscribe & start today', col2=None, seed=5)

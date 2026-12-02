@@ -1,187 +1,304 @@
 import sys; sys.path.insert(0, '.')
 from scene import *
 from cta import CTA
+from toon import draw_face, face_of
 
-O, B = 'OBSESSION', 'BALANCE'
-PUR, TEA = hexrgb('#B85CFF'), hexrgb('#4DFFC3')
-GO = 2.2
-O_STAG, O_FALL = 14.2, 15.3
-R1, R1e, R2, R2e, R3, R3e = 7.0, 9.0, 11.8, 14.6, 17.6, 18.6
-HELP0, HELP1 = 22.6, 24.0
-TOP_T = 27.2
-END = 28.2
-SUMMIT = 58
-
-
-def P_drink(T, s, t):
-    x, y = s * G, T.y(s)
-    tip = 0.4 + 0.2 * math.sin(t * 3)
-    return make_skel((x, y - 8), 0.15, 1, (2.3, 3.0 + tip * 0.3), (0.6, 1.4), legs=((x + 50, y), (x + 40, y)), head_tilt=-0.5)
+Y, PH = 'YOU', 'YOUR PHONE'
+TEA, PUR = hexrgb('#4DFFC3'), hexrgb('#8C6BFF')
+COUCH, BELL, DESK, DOOR, DRAWER = 2.5, 6.5, 10.0, 15.5, -1.8
+DING1, DING2, DING3 = 4.9, 13.0, 18.9
+SCREEN = 20.5
+THROW = 21.9
+END = 27.2
 
 
-def P_sleep(T, s, t):
-    x, y = s * G, T.y(s)
-    return make_skel((x, y - 9 + 0.8 * math.sin(t * 2)), -1.5, 1, (-1.4, -1.5), (-1.3, -1.7), legang=((1.45, 1.5), (1.4, 1.55)))
+def P_couch(T, s, t, f=1):
+    x = s * G
+    return make_skel((x, -42), 0.35, f, (0.6, 2.4), (0.7, 2.3), legs=((x + 46 * f, 0), (x + 36 * f, 0)), head_tilt=0.55 + 0.03 * math.sin(t * 3))
 
 
-def P_stretch(T, s, t, t0):
-    x, y = s * G, T.y(s)
-    r = ease(prog(t, t0, t0 + 0.4))
-    sw = 0.25 * math.sin((t - t0) * 6)
-    return make_skel((x, y - 70), sw * r, 1, (lerp(0.2, 2.9, r), lerp(0.3, 3.0, r)), (lerp(-0.2, 2.9, r), lerp(0.2, 3.0, r)),
-                     legs=((x + 16, y), (x - 16, y)))
+def P_curl(T, s, t, f=1):
+    x = s * G
+    c = 0.5 + 0.5 * math.sin(t * 6)
+    return make_skel((x, -70), 0.02, f, (0.15, lerp(0.3, 2.7, c)), (0.1, 0.25), legs=((x + 11 * f, 0), (x - 9 * f, 0)), head_tilt=-0.05)
 
 
-def P_reach_down(T, s, t):
-    x, y = s * G, T.y(s)
-    return make_skel((x, y - 55), 0.7, 1, (1.0, 1.2), (0.5, 0.9), legs=((x + 18, y), (x - 18, y)))
+def P_read(T, s, t, f=1):
+    x = s * G
+    return make_skel((x, -70), 0.1, f, (0.9, 2.2), (0.8, 2.1), legs=((x + 9 * f, 0), (x - 8 * f, 0)), head_tilt=0.45)
+
+
+def P_dragged(T, s, t, f=1):
+    """pulled backwards, still reaching for what he wanted"""
+    x = s * G
+    k = math.sin(t * 25) * 1.5
+    return make_skel((x, -64 + k), 0.45, f, (1.55, 1.6), (-1.3, -1.25), legs=((x + 26 * f, 0), (x + 4 * f, 0)), head_tilt=-0.1)
+
+
+def P_pull(T, s, t, f=-1):
+    x = s * G
+    k = math.sin(t * 25)
+    return make_skel((x, -62), -0.4, f, (-1.35 + 0.05 * k, -1.3), (-1.2, -1.15), legs=((x + 22 * f, 0), (x - 18 * f, 0)), head_tilt=0.1)
+
+
+def P_ding(T, s, t, f=1):
+    x = s * G
+    w = math.sin(t * 14)
+    return make_skel((x, -72 + 2 * abs(w)), -0.08, f, (2.6 + 0.4 * w, 2.9), (2.4 - 0.4 * w, 2.7), legs=((x + 13 * f, 0), (x - 13 * f, 0)), head_tilt=-0.2)
+
+
+def P_throw(T, s, t, t0, f=-1):
+    x = s * G
+    k = ease(prog(t, t0, t0 + 0.35))
+    return make_skel((x, -68), lerp(-0.2, 0.35, k), f, (lerp(-2.3, 1.9, k), lerp(-2.0, 2.0, k)), (0.2, 0.4), legs=((x + 16 * f, 0), (x - 16 * f, 0)), head_tilt=0.0)
+
+
+def P_flung(t, t0):
+    p = prog(t, t0, t0 + 0.55)
+    x = lerp(COUCH * G - 30, DRAWER * G, p)
+    y = lerp(-90, -40, p) - 120 * math.sin(math.pi * p)
+    return P_air(x, y, -1, tuck=0.8 * math.sin(math.pi * p), reach=0.3)
 
 
 class V(Video):
     DUR = END + 2.6 + 5.0
-    theme = 'night'
+    theme = 'city'
+    hook = 'HIS PHONE HAS OTHER PLANS'
 
     def make_cta(self):
-        self.cta = CTA('save_nap', END + 2.6, TEA, 'SAVE THIS.', "for the days you're burning out", col2=None, seed=7)
+        self.cta = CTA('save_nap', END + 2.6, TEA, 'SAVE THIS.', 'for the next time you reach for your phone', col2=None, seed=7)
 
     def setup(self):
-        self.T = Terrain([('flat', 6), ('up', 9), ('flat', 4), ('up', 5), ('flat', 4), ('up', 5), ('flat', 4), ('up', 8), ('flat', 40)])
-        o_end = 3 + 3.3 * (O_STAG - GO)
-        o_path = [(0, 3.2), (GO, 3.2), (O_STAG, o_end), (O_FALL, o_end + 1.6), (HELP1, o_end + 1.6), (TOP_T, SUMMIT + 1.2), (40, SUMMIT + 1.2)]
-        self.o_fall_s = o_end + 1.6
-        v = 3.0
-        s1 = 2 + v * (R1 - GO); s2 = s1 + v * (R2 - R1e); s3 = s2 + v * (R3 - R2e)
-        b_path = [(0, 0.6), (GO, 0.6), (R1, s1), (R1e, s1), (R2, s2), (R2e, s2), (R3, s3), (R3e, s3),
-                  (HELP0 - 0.3, self.o_fall_s - 1.4), (HELP1, self.o_fall_s - 1.4), (TOP_T, SUMMIT), (40, SUMMIT)]
+        self.T = Terrain([('flat', 90)])
+        y_path = [(0, COUCH), (1.8, COUCH), (3.3, BELL), (5.2, BELL), (6.9, COUCH), (8.9, COUCH), (11.6, DESK), (DING2 + 0.4, DESK),
+                  (DING2 + 1.6, COUCH + 0.4), (16.2, COUCH + 0.4), (18.7, 11.6), (DING3 + 0.4, 11.6), (DING3 + 1.4, COUCH + 0.4),
+                  (THROW - 0.5, COUCH + 0.4), (THROW, COUCH + 0.2), (23.0, COUCH + 0.2), (24.5, BELL), (40, BELL)]
+        p_path = [(0, 0.4), (DING2 - 0.6, 0.4), (DING2, DESK - 1.6), (DING2 + 0.4, DESK - 1.6), (DING2 + 1.6, 0.9), (18.3, 0.9),
+                  (DING3, 10.2), (DING3 + 0.4, 10.2), (DING3 + 1.4, 1.1), (40, 1.1)]
         self.chars = [
-            Char(O, PUR, 1, o_path,
-                 [(0, AT(P_stand, ph=1)), (GO, MOVE(sprint=0.6)), (O_STAG, MOVE(sprint=0.1, lean=0.4)), (O_FALL, COLLAPSE(1)),
-                  (HELP0 + 0.4, GETUP(1)), (HELP1, MOVE(lean=0.1)), (TOP_T + 0.05, VICTORY(1, 0.8))]),
-            Char(B, TEA, 0, b_path,
-                 [(0, AT(P_stand, ph=2)), (GO, MOVE()), (R1, CUSTOM(lambda t, t0, ch: P_drink(ch.T, ch.s(t0), t))), (R1e, MOVE()),
-                  (R2, CUSTOM(lambda t, t0, ch: P_sleep(ch.T, ch.s(t0), t))), (R2e, MOVE()),
-                  (R3, CUSTOM(lambda t, t0, ch: P_stretch(ch.T, ch.s(t0), t, t0))), (R3e, MOVE()),
-                  (HELP0 - 0.3, CUSTOM(lambda t, t0, ch: P_reach_down(ch.T, ch.s(t0), t))), (HELP1, MOVE()), (TOP_T + 0.05, VICTORY(1))]),
+            Char(Y, TEA, 0, y_path,
+                 [(0, AT(P_stand, ph=0)), (1.8, MOVE()), (3.3, CUSTOM(lambda t, t0, ch: P_curl(ch.T, ch.s(t), t))),
+                  (DING1 + 0.1, CUSTOM(lambda t, t0, ch: P_stand(ch.T, ch.s(t), -1, t))), (5.2, MOVE()),
+                  (6.9, CUSTOM(lambda t, t0, ch: P_couch(ch.T, ch.s(t), t))), (8.9, MOVE()),
+                  (11.6, CUSTOM(lambda t, t0, ch: P_read(ch.T, ch.s(t), t))), (DING2 + 0.4, CUSTOM(lambda t, t0, ch: P_dragged(ch.T, ch.s(t), t))),
+                  (DING2 + 1.6, CUSTOM(lambda t, t0, ch: P_couch(ch.T, ch.s(t), t))), (16.2, MOVE(lean=0.2, head=0.2)),
+                  (DING3 + 0.3, CUSTOM(lambda t, t0, ch: P_prone_reach(ch.T, ch.s(t), 1))),
+                  (DING3 + 1.4, CUSTOM(lambda t, t0, ch: P_couch(ch.T, ch.s(t), t))), (SCREEN + 0.9, GETUP(1)),
+                  (THROW - 0.2, CUSTOM(lambda t, t0, ch: P_throw(ch.T, ch.s(t), t, THROW))), (THROW + 0.8, AT(P_stand)),
+                  (23.0, MOVE()), (24.5, CUSTOM(lambda t, t0, ch: P_curl(ch.T, ch.s(t), t))), (25.6, CUSTOM(lambda t, t0, ch: P_flex(ch.T, ch.s(t), 1, t)))]),
+            Char(PH, PUR, 1, p_path,
+                 [(0, AT(P_stand, ph=1)), (DING1 - 0.3, CUSTOM(lambda t, t0, ch: P_ding(ch.T, ch.s(t), t))), (DING1 + 1.2, AT(P_stand)),
+                  (DING2 - 0.6, MOVE(sprint=1)), (DING2, CUSTOM(lambda t, t0, ch: P_ding(ch.T, ch.s(t), t))),
+                  (DING2 + 0.4, CUSTOM(lambda t, t0, ch: P_pull(ch.T, ch.s(t), t))), (DING2 + 1.6, AT(P_stand)),
+                  (18.3, MOVE(sprint=1)), (DING3, CUSTOM(lambda t, t0, ch: P_kneel(ch.T, ch.s(t), 1, 0.2))),
+                  (DING3 + 0.4, CUSTOM(lambda t, t0, ch: P_pull(ch.T, ch.s(t), t))), (DING3 + 1.4, AT(P_stand)),
+                  (THROW + 0.15, CUSTOM(lambda t, t0, ch: P_flung(t, THROW + 0.15)))]),
         ]
 
-    def day_amt(self, t):
-        return 0.5 - 0.5 * math.cos(2 * math.pi * (t - 13.0) / 9.0)
-
-    def dawn(self, t):
-        d = self.day_amt(t) * 0.85
-        return lerp(d, 1.0, ease(prog(t, 23, 26)))
-
     def cam_target(self, t):
-        if t < GO + 0.6:
-            return self.follow([O, B], t, zoom=2.1)
-        if t < 6.5:
-            return self.follow([O, B], t, maxsc=1.9)
-        if t < 9.2:
-            return self.follow([B], t, zoom=2.0) if t < 8.2 else self.follow([O], t, zoom=1.8)
-        if t < 12.0:
-            return self.follow([O, B], t, maxsc=1.9)
-        if t < 14.0:
-            return self.follow([B], t, zoom=2.0)
-        if t < 17.4:
-            return self.follow([O], t, zoom=2.0)
-        if t < 20.5:
-            return self.follow([B], t, zoom=1.9)
-        return self.follow([O, B], t, maxsc=2.0)
+        if t < SCREEN:
+            return self.follow([Y, PH], t, maxsc=1.85, dy=-70)
+        if t < THROW - 0.3:
+            return self.follow([Y], t, zoom=2.3, dy=-60)
+        if t < 23.0:
+            return (COUCH * G - 40, -130, 1.8)
+        return self.follow([Y], t, zoom=1.9, dy=-60)
+
+    def sat(self, t):
+        # the longer he scrolls, the greyer the room gets; locking the phone brings the colour back
+        k = prog(t, 6.9, 8.9) * 0.25 + prog(t, DING2 + 1.6, 16.0) * 0.3 + prog(t, DING3 + 1.4, SCREEN) * 0.3
+        return lerp(1.25 - k, 1.45, ease(prog(t, THROW + 0.6, THROW + 1.6)))
+
+    # ---- room
+    def world_extra(self, ctx, t, cam):
+        ctx.rectangle(-900, -560, 2600, 560); ctx.set_source_rgb(0.08, 0.08, 0.15); ctx.fill()
+        # window with the outside world (brightens once the phone is locked)
+        dn = ease(prog(t, THROW + 0.6, THROW + 2.0))
+        ctx.rectangle(470, -380, 200, 150)
+        g = cairo.LinearGradient(0, -380, 0, -230)
+        g.add_color_stop_rgb(0, *mix((0.05, 0.05, 0.15), (0.45, 0.75, 1), dn)); g.add_color_stop_rgb(1, *mix((0.1, 0.08, 0.2), (1, 0.85, 0.55), dn))
+        ctx.set_source(g); ctx.fill()
+        ctx.rectangle(470, -380, 200, 150); ctx.set_source_rgb(0.2, 0.16, 0.2); ctx.set_line_width(8); ctx.stroke()
+        # wall clock that keeps jumping forward
+        hrs = 0.0 + prog(t, 7.0, 8.9) * 2 + prog(t, DING2 + 1.6, 16.2) * 3 + prog(t, DING3 + 1.4, SCREEN) * 6
+        ctx.arc(250, -350, 40, 0, 6.3); ctx.set_source_rgb(0.95, 0.94, 0.9); ctx.fill_preserve(); ctx.set_source_rgb(0.2, 0.16, 0.2); ctx.set_line_width(5); ctx.stroke()
+        for (ln, a) in ((24, hrs / 12 * 2 * math.pi), (32, hrs * 2 * math.pi)):
+            ctx.move_to(250, -350); ctx.line_to(250 + math.sin(a) * ln, -350 - math.cos(a) * ln); ctx.set_line_width(4); ctx.stroke()
+        # door
+        ctx.rectangle(DOOR * G, -230, 90, 230); ctx.set_source_rgb(0.42, 0.26, 0.16); ctx.fill()
+        ctx.arc(DOOR * G + 14, -112, 5, 0, 6.3); ctx.set_source_rgb(0.95, 0.8, 0.3); ctx.fill()
+        text(ctx, 'OUTSIDE', DOOR * G + 45, -250, 20, (0.8, 0.8, 0.85))
+
+    def world_mid(self, ctx, t, cam):
+        # couch
+        x0 = COUCH * G - 60
+        rrect(ctx, x0 - 10, -100, 150, 70, 16); ctx.set_source_rgb(0.55, 0.2, 0.3); ctx.fill()
+        rrect(ctx, x0 - 20, -50, 170, 40, 12); ctx.set_source_rgb(0.65, 0.25, 0.35); ctx.fill()
+        for lx in (x0 - 10, x0 + 125):
+            ctx.rectangle(lx, -12, 10, 12); ctx.set_source_rgb(0.25, 0.15, 0.1); ctx.fill()
+        # desk + book
+        dx = DESK * G + 34
+        ctx.rectangle(dx - 10, -78, 110, 12); ctx.set_source_rgb(0.4, 0.26, 0.15); ctx.fill()
+        for lx in (dx - 6, dx + 86):
+            ctx.rectangle(lx, -66, 10, 66); ctx.fill()
+        if not (11.6 < t < DING2 + 0.5):
+            rrect(ctx, dx + 20, -96, 56, 18, 3); ctx.set_source_rgb(0.25, 0.55, 0.9); ctx.fill()
+        # drawer for the phone
+        bx = DRAWER * G
+        rrect(ctx, bx - 70, -96, 140, 96, 6); ctx.set_source_rgb(0.3, 0.2, 0.14); ctx.fill()
+        rrect(ctx, bx - 60, -84, 120, 36, 4); ctx.set_source_rgb(0.36, 0.24, 0.16); ctx.fill()
+        ctx.arc(bx, -66, 5, 0, 6.3); ctx.set_source_rgb(0.95, 0.8, 0.3); ctx.fill()
+        if t > THROW + 0.75:
+            k = back_out(prog(t, THROW + 0.75, THROW + 1.0))
+            ctx.save(); ctx.translate(bx, -120); ctx.scale(k, k)
+            ctx.arc(0, -14, 14, math.pi, 0); ctx.set_source_rgb(0.9, 0.9, 0.95); ctx.set_line_width(6); ctx.stroke()
+            rrect(ctx, -20, -14, 40, 32, 6); ctx.set_source_rgb(1, 0.82, 0.25); ctx.fill()
+            ctx.restore()
+        # dumbbell on the floor when he's not holding it
+        holding = 3.3 < t < DING1 + 0.1 or t > 24.5
+        if not holding:
+            self.dumbbell(ctx, BELL * G + 28, -8, 0)
+
+    def dumbbell(self, ctx, x, y, a):
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a)
+        ctx.rectangle(-22, -3, 44, 6); ctx.set_source_rgb(0.75, 0.75, 0.8); ctx.fill()
+        for sx in (-24, 16):
+            rrect(ctx, sx, -11, 8, 22, 3); ctx.set_source_rgb(0.2, 0.2, 0.25); ctx.fill()
+        ctx.restore()
 
     def char_fx(self, ctx, t, ch, sk):
-        if ch.name == O and t < O_FALL + 0.6:
-            inten = (0.4 + 0.8 * prog(t, GO, O_STAG)) * (1 - prog(t, O_FALL, O_FALL + 0.6))
-            if t > O_STAG:
-                inten *= 0.5 + 0.5 * abs(math.sin(t * 25))
-            ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-            for lw, a in ((70, 0.05), (40, 0.09)):
-                ctx.move_to(*sk['hip']); ctx.line_to(*sk['neck']); ctx.line_to(*sk['head'])
-                ctx.set_source_rgba(1, 0.5, 0.35, a * inten); ctx.set_line_width(lw); ctx.stroke()
-            rr = random.Random(int(t * 24))
-            for _ in range(int(10 * inten)):
-                bx, by = sk[rr.choice(['neck', 'head', 'hA', 'hB'])]
-                ctx.move_to(bx + rr.uniform(-12, 12), by); ctx.rel_line_to(rr.uniform(-5, 5), -rr.uniform(12, 40))
-                ctx.set_source_rgba(1, 0.6, 0.3, 0.7 * inten); ctx.set_line_width(3); ctx.stroke()
-        if ch.name == B and R1 + 0.2 < t < R1e:
-            hx, hy = sk['hA']
-            ctx.save(); ctx.translate(hx, hy); ctx.rotate(2.4)
-            rrect(ctx, -7, -26, 14, 30, 4); ctx.set_source_rgba(0.5, 0.85, 1, 0.9); ctx.fill(); ctx.restore()
-        if ch.name == B and R2 + 0.3 < t < R2e:
-            for k in range(3):
-                life = (t * 0.6 + k / 3) % 1
-                hx, hy = sk['head']
-                text(ctx, 'z', hx + 20 + life * 40, hy - 20 - life * 80, 20 + 14 * life, (1, 1, 1), (1 - life) * 0.9, font=FONT_B)
-        if ch.name == B and t > TOP_T + 0.05 or ch.name == O and t > TOP_T + 0.05:
-            pass
+        if ch.name != Y:
+            return
+        hx, hy = sk['hA']
+        if 3.3 < t < DING1 + 0.1 or t > 24.5:
+            self.dumbbell(ctx, hx, hy, 0)
+        if 11.6 < t < DING2 + 0.5:
+            rrect(ctx, hx - 4, hy - 30, 46, 34, 3); ctx.set_source_rgb(0.25, 0.55, 0.9); ctx.fill()
+        if self.scrolling(t):
+            rg = cairo.RadialGradient(hx, hy, 0, hx, hy, 60)
+            rg.add_color_stop_rgba(0, 0.6, 0.5, 1, 0.55); rg.add_color_stop_rgba(1, 0.6, 0.5, 1, 0)
+            ctx.set_source(rg); ctx.arc(hx, hy, 60, 0, 6.3); ctx.fill()
+            ctx.save(); ctx.translate(hx, hy); ctx.rotate(-0.3)
+            rrect(ctx, -8, -13, 16, 26, 3); ctx.set_source_rgb(0.7, 0.65, 1); ctx.fill(); ctx.restore()
 
-    def style(self, t, ch):
-        if ch.name == O and O_FALL + 0.6 < t < HELP0 + 0.6:
-            g = ease(prog(t, O_FALL + 0.6, O_FALL + 1.2)) * (1 - ease(prog(t, HELP0 + 0.2, HELP0 + 0.6)))
-            return gray(ch.col, 0.8 * g), 1 - 0.75 * g, 1 - 0.25 * g
-        return ch.col, 1.0, 1.0
-
-    def shakes(self):
-        return [(O_FALL + 0.85, 9, 0.35), (TOP_T + 0.1, 8, 0.35)]
-
-    def flashes(self):
-        return [(TOP_T + 0.15, 0.4)]
+    def scrolling(self, t):
+        return 7.0 < t < 8.9 or DING2 + 1.7 < t < 16.2 or DING3 + 1.5 < t < SCREEN + 0.9
 
     def world_front(self, ctx, t, cam):
-        fx, fy = (SUMMIT + 3) * G + 1.5 * DX, self.T.h(SUMMIT) + 1.5 * DY
-        ctx.move_to(fx, fy); ctx.line_to(fx, fy - 200); ctx.set_source_rgba(0.9, 0.9, 0.95, 1); ctx.set_line_width(5); ctx.stroke()
-        wv = math.sin(t * 5) * 6
-        ctx.move_to(fx, fy - 200); ctx.curve_to(fx + 40, fy - 190 + wv, fx + 80, fy - 205 - wv, fx + 110, fy - 185)
-        ctx.line_to(fx + 110, fy - 140); ctx.curve_to(fx + 80, fy - 160 - wv, fx + 40, fy - 145 + wv, fx, fy - 155); ctx.close_path()
-        ctx.set_source_rgba(0.3, 1, 0.75, 1); ctx.fill()
-        text(ctx, 'GOAL', fx + 55, fy - 172, 24, (0.05, 0.2, 0.12), 1)
+        # the phone's head is a phone, with its own face on the screen
+        ch = self.by[PH]
+        col, glow, alpha = self.style(t, ch)
+        if alpha < 0.02:
+            return
+        sk = self.pose(ch, t)
+        hx, hy = self.toon_head(sk)
+        lean = math.atan2(sk['neck'][0] - sk['hip'][0], sk['hip'][1] - sk['neck'][1])
+        ctx.save(); ctx.translate(hx, hy); ctx.rotate(lean * 0.8)
+        rrect(ctx, -46, -66, 92, 132, 16); ctx.set_source_rgb(0.12, 0.1, 0.18); ctx.fill()
+        g = cairo.LinearGradient(0, -58, 0, 58)
+        g.add_color_stop_rgb(0, 0.82, 0.86, 1); g.add_color_stop_rgb(1, 0.65, 0.6, 1)
+        rrect(ctx, -38, -56, 76, 112, 10); ctx.set_source(g); ctx.fill()
+        rrect(ctx, -12, -62, 24, 5, 2); ctx.set_source_rgb(0.05, 0.05, 0.08); ctx.fill()
+        ctx.scale(0.62, 0.62)
+        draw_face(ctx, 45, face_of(self.face(t, ch), t, 3.0, look=(0.5 * sk['facing'], 0)), t, turn=0.4 * sk['facing'])
+        ctx.restore()
+        # notification badges
+        for t0, n in ((DING1 - 0.3, 1), (DING2 - 0.1, 12), (DING3 - 0.2, 99)):
+            if t0 < t < t0 + 1.4:
+                k = back_out(prog(t, t0, t0 + 0.2)) * (1 - prog(t, t0 + 1.2, t0 + 1.4))
+                bx, by = hx + 48, hy - 70
+                ctx.save(); ctx.translate(bx, by); ctx.scale(k, k)
+                ctx.arc(0, 0, 30, 0, 6.3); ctx.set_source_rgb(1, 0.2, 0.3); ctx.fill()
+                text(ctx, '+%d' % n, 0, 1, 26, (1, 1, 1))
+                ctx.restore()
+
+    def style(self, t, ch):
+        if ch.name == PH:
+            return ch.col, 1.1, 1.0 - prog(t, THROW + 0.6, THROW + 0.72)
+        return ch.col, 1.0, 1.0
+
+    def tag_alpha(self, t, ch):
+        return prog(t, 0.8, 1.2)
+
+    def shakes(self):
+        return [(DING2 + 0.4, 6, 0.3), (DING3 + 0.35, 8, 0.3), (SCREEN, 9, 0.4), (THROW + 0.72, 9, 0.35)]
+
+    def flashes(self):
+        return [(SCREEN, 0.3), (THROW + 0.75, 0.3)]
 
     def mood_map(self):
         return {
-            O: [(0, 'angry'), (GO, 'strain'), (R1, 'smug'), (11.0, 'tired'), (O_STAG, 'dizzy'), (O_FALL, 'ko'), (HELP0, 'shock'), (HELP1, 'hopeful'), (HELP1 + 0.8, 'tired'), (TOP_T, 'proud')],
-            B: [(0, 'smile'), (GO, 'focus'), (R1, 'smile'), (R2, 'sleep'), (R2e, 'focus'), (R3, 'smile'), (R3e, 'determined'), (HELP0 - 0.4, 'worried'), (HELP0 + 0.4, 'smile'), (TOP_T, 'grin')],
+            Y: [(0, 'grin'), (1.8, 'determined'), (3.3, 'strain'), (DING1 + 0.1, 'shock'), (5.2, 'smile'), (6.9, 'smug'), (8.9, 'determined'),
+                (11.6, 'focus'), (DING2 + 0.1, 'shock'), (DING2 + 0.4, 'strain'), (DING2 + 1.6, 'tired'), (16.2, 'worried'), (DING3 + 0.3, 'shock'),
+                (DING3 + 1.4, 'tired'), (SCREEN, 'shock'), (SCREEN + 0.9, 'angry'), (THROW + 0.8, 'determined'), (24.5, 'strain'), (25.6, 'grin')],
+            PH: [(0, 'smug'), (DING1 - 0.3, 'grin'), (DING1 + 1.2, 'smug'), (DING2, 'shout'), (DING2 + 0.4, 'strain'), (DING2 + 1.6, 'laugh'),
+                 (DING3, 'angry'), (DING3 + 1.4, 'smug'), (SCREEN + 0.9, 'shock'), (THROW, 'scared')],
         }
 
+    def bubble(self, ctx, t, t0, t1, name, s):
+        if not (t0 < t < t1 + 0.2):
+            return
+        a = prog(t, t0, t0 + 0.12) * (1 - prog(t, t1, t1 + 0.2))
+        x, y = self.head_screen(t, name)
+        x, y = clamp(x + 40, 280, 800), y - 200
+        w = text_width(ctx, s, 36, FONT_B) + 50
+        rrect(ctx, x - w / 2, y - 38, w, 76, 34); ctx.set_source_rgba(1, 1, 1, 0.95 * a); ctx.fill()
+        ctx.move_to(x - 30, y + 36); ctx.line_to(x - 50, y + 70); ctx.line_to(x - 5, y + 36); ctx.close_path(); ctx.fill()
+        text(ctx, s, x, y, 36, (0.2, 0.12, 0.05), a, font=FONT_B)
+
     def overlay(self, ctx, t):
-        day = 1 + int(max(0, t - 2.0) / 9.0 * 1.0 + 0.0)
-        header(ctx, t, 'SAME MOUNTAIN  ·  2 STRATEGIES', 'OBSESSION vs BALANCE', until=TOP_T)
-        if t > 1.0 and t < TOP_T:
-            a = prog(t, 1.0, 1.3)
-            hrs_o = int(max(0, min(t, O_FALL) - GO) * 5.2)
-            sleep_b = 8 * (1 + int(max(0, t - R2e) > 0))
-            text(ctx, '%s: %dh awake' % (O, hrs_o), W / 2, 238, 40, PUR if t < O_FALL else (0.6, 0.6, 0.65), a, font=FONT_B, glow=PUR, stroke=5)
-            text(ctx, '%s: rests when needed' % B, W / 2, 290, 36, TEA, a, font=FONT_B, glow=TEA, stroke=5)
-        fading_stamp(ctx, t, R1, R1 + 1.6, 'BALANCE: WATER BREAK', W / 2, 400, 44, TEA, rot=0.03, sub='"I\'m losing ground..."')
-        fading_stamp(ctx, t, R2 + 0.3, R2e - 0.2, 'BALANCE: SLEEPS 8 HOURS', W / 2, 400, 44, TEA, rot=-0.03, sub='obsession keeps going')
-        fading_stamp(ctx, t, O_FALL + 0.9, O_FALL + 3.0, 'OBSESSION: BURNED OUT', W / 2, 400, 48, (1, 0.25, 0.3), sub='72 hours with no rest')
-        caption(ctx, t, R3e, 21.6, 'BALANCE IS STILL FRESH', 400, 62, TEA, glow=TEA)
-        caption(ctx, t, HELP0, HELP1 + 1.3, 'AND HELPED HIM UP', 400, 70, (1, 1, 1), glow=TEA)
-        if t > TOP_T:
-            caption(ctx, t, TOP_T + 0.1, END - 0.2, 'THEY BOTH MADE IT.', 330, 78, (1, 0.9, 0.55), glow=(1, 0.7, 0.2))
-        end_card(ctx, t, END, ['REST IS', 'PART OF', 'THE WORK.'], None, 'when did you last rest?', title_col=TEA, cast=[(O, PUR, 'thumbs'), (B, TEA, 'wave')])
+        header(ctx, t, '1 GUY  ·  1 PHONE', 'WHO IS IN CONTROL?', until=SCREEN - 0.2)
+        self.bubble(ctx, t, 0.8, 1.8, Y, 'today I get stuff done!')
+        self.bubble(ctx, t, DING1 + 0.4, DING1 + 1.6, PH, 'psst... just 1 minute')
+        fading_stamp(ctx, t, 7.6, 8.8, '2 HOURS LATER', W / 2, 400, 60, (1, 0.25, 0.3))
+        self.bubble(ctx, t, DING2 + 0.1, DING2 + 1.4, PH, "you're missing out!!")
+        fading_stamp(ctx, t, 15.0, 16.1, '5 HOURS LATER', W / 2, 400, 60, (1, 0.25, 0.3))
+        self.bubble(ctx, t, 17.0, 18.3, Y, '*tiptoes*')
+        self.bubble(ctx, t, DING3 + 0.1, DING3 + 1.2, PH, 'WHERE ARE YOU GOING?')
+        if SCREEN < t < THROW:
+            k = back_out(prog(t, SCREEN, SCREEN + 0.3)) * (1 - prog(t, THROW - 0.25, THROW))
+            ctx.save(); ctx.translate(W / 2, 520); ctx.scale(k, k)
+            rrect(ctx, -330, -120, 660, 240, 36); ctx.set_source_rgba(0.08, 0.06, 0.14, 0.95); ctx.fill_preserve()
+            ctx.set_source_rgb(1, 0.25, 0.35); ctx.set_line_width(6); ctx.stroke()
+            text(ctx, 'SCREEN TIME TODAY', 0, -62, 38, (0.85, 0.85, 0.95), font=FONT_B)
+            text(ctx, '11h 52m', 0, 30, 120, (1, 0.3, 0.38), glow=(1, 0.2, 0.3))
+            ctx.restore()
+        fading_stamp(ctx, t, THROW + 0.75, THROW + 2.0, 'LOCKED.', W / 2, 400, 96, (1, 0.82, 0.25), rot=0.04)
+        caption(ctx, t, 23.3, END - 0.2, 'YOUR LIFE', 330, 108, TEA, glow=TEA)
+        caption(ctx, t, 23.8, END - 0.2, "isn't on that screen.", 440, 60, (1, 1, 1), font=FONT_B)
+        end_card(ctx, t, END, ['WHO IS IN', 'CONTROL?'], None, 'drop your screen time below', title_col=TEA,
+                 cast=[(PH, PUR, 'sleep'), (Y, TEA, 'flex')])
+
+    def step_sfx(self, ch, t):
+        return ('step_wood',)
 
     def audio(self, m):
-        # alternate night / morning ambience with the cycle
-        for k in range(0, 31):
-            pass
-        m.add('amb_night', 0, 0.6, length=31, loop=True, fin=1, fout=1)
-        m.add('wind', 0, 0.3, length=31, loop=True, fin=1, fout=1)
-        m.add('amb_birds', 6.5, 0.45, length=4.0, fin=1.2, fout=1.2)
-        m.add('amb_birds', 15.5, 0.45, length=4.0, fin=1.2, fout=1.2)
-        m.add('amb_birds', 22.5, 0.6, length=8.5, fin=2, fout=1)
-        m.add('swoosh', 0.3, 0.6); m.add('hit', 0.45, 0.7); m.add('boxbell', GO, 0.6)
-        m.add('fire_ignite', GO + 0.2, 0.5)
-        m.add('clock', 3.0, 0.3, length=11, loop=True, rate=1.6, fout=0.5)
-        m.add('chime', R1, 0.5); m.add('hit', R1, 0.5)
-        m.add('snore', R2 + 0.5, 0.6); m.add('snore', R2 + 1.6, 0.55); m.add('hit', R2 + 0.3, 0.5)
-        m.add('heartbeat', 12.5, 0.8); m.add('heartbeat', 13.4, 0.9); m.add('heartbeat', 14.2, 1.0)
-        m.add('glitch', O_STAG, 0.5); m.add('powerdown', O_STAG + 0.4, 0.7)
-        m.add('thud', O_FALL + 0.85, 0.9); m.add('hit', O_FALL + 0.9, 0.6); m.add('aww', O_FALL + 1.1, 0.45)
-        m.add('sparkle', R3, 0.5); m.add('bones', R3 + 0.2, 0.6)
-        m.add('grab', HELP0 + 0.4, 0.8); m.add('levelup', HELP0 + 0.8, 0.6); m.add('aww', HELP0 + 0.6, 0.4)
-        m.add('riser', 24.3, 0.4)
-        m.add('boom', TOP_T + 0.1, 0.9); m.add('applause', TOP_T + 0.15, 0.55); m.add('confetti', TOP_T + 0.15, 0.6)
-        m.add('swoosh', END, 0.6); m.add('hit', END + 0.1, 0.5); m.add('hit', END + 0.35, 0.5); m.add('boom', END + 0.6, 0.6)
+        m.add('amb_city', 0, 0.3, length=self.DUR, loop=True, fin=1, fout=1)
+        m.add('pop', 0.8, 0.6)
+        m.add('grab', 3.3, 0.5)
+        for k in range(3):
+            m.add('bones', 3.6 + k * 0.5, 0.25)
+        for t0 in (DING1 - 0.3, DING2 - 0.1, DING3 - 0.2):
+            m.add('notif', t0, 0.9); m.add('notif', t0 + 0.25, 0.6); m.add('pop', t0 + 0.05, 0.6)
+        m.add('thud', DING1 + 0.1, 0.4); m.add('swoosh', DING1 + 0.4, 0.4)
+        m.add('slide', 6.9, 0.5)
+        for tt in (7.2, 7.6, 8.0, 8.4, 14.8, 15.3, 15.8, 20.0):
+            m.add('tick', tt, 0.35)
+        m.add('clock', 7.5, 0.4, length=1.3, rate=2.0)
+        m.add('pageflip', 11.8, 0.6); m.add('pageflip', 12.4, 0.5)
+        m.add('grab', DING2 + 0.4, 0.6); m.add('scratch', DING2 + 0.45, 0.5); m.add('slide', DING2 + 0.5, 0.6, rate=0.8)
+        m.add('clock', 14.9, 0.4, length=1.2, rate=2.2)
+        m.add('steps', 16.4, 0.25, length=2.2)
+        m.add('gasp', DING3 + 0.1, 0.5); m.add('thump', DING3 + 0.4, 0.7); m.add('slide', DING3 + 0.5, 0.6, rate=0.7)
+        m.add('heartbeat', SCREEN, 0.9); m.add('boom', SCREEN, 0.5); m.add('glitch', SCREEN + 0.05, 0.4)
+        m.add('swoosh', THROW + 0.15, 0.7); m.add('door_thud', THROW + 0.72, 0.8); m.add('zip', THROW + 0.9, 0.5); m.add('ding', THROW + 1.0, 0.6)
+        m.add('levelup', THROW + 1.2, 0.5)
+        m.add('amb_birds', THROW + 0.8, 0.5, length=self.DUR - THROW, fin=1.5, fout=1)
+        m.add('grab', 24.5, 0.5); m.add('cheer2', 25.7, 0.4); m.add('sparkle', 25.7, 0.5)
+        m.add('swoosh', END, 0.6)
+        for i in range(2):
+            m.add('pop', END + 0.7 + i * 0.22, 0.55, rate=1 + i * 0.07)
 
 
 if __name__ == '__main__':
-    main(V, 'out3/05_obsession_vs_balance.mp4')
+    main(V, 'out3/05_the_phone.mp4')

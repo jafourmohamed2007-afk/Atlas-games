@@ -42,6 +42,7 @@ def P_slump_door(x, t):
 class V(Video):
     DUR = END + 2.6 + 5.0
     theme = 'dusk'
+    hook = 'THE DOOR NEEDS 2. WHO HELPS?'
 
     def make_cta(self):
         self.cta = CTA('share_push', END + 2.6, PNK, 'SHARE THIS', 'with someone who lifted you up', col2=RED, seed=10)

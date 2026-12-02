@@ -29,6 +29,7 @@ def P_watch(T, s, t):
 class V(Video):
     DUR = END + 2.6 + 5.0
     theme = 'dusk'
+    hook = 'HE STARTED AT 60. TOO LATE?'
 
     def make_cta(self):
         self.cta = CTA('cane_sub', END + 2.6, GLD, 'NEVER TOO LATE', 'to hit subscribe', col2=None, seed=12)

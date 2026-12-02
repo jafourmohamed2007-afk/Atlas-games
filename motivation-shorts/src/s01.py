@@ -12,6 +12,7 @@ END = 28.0
 class V(Video):
     DUR = END + 2.6 + 5.0
     theme = 'night'
+    hook = 'ONLY 1 MAKES IT. WHICH ONE?'
 
     def make_cta(self):
         self.cta = CTA('sub_press', END + 2.6, CYA, 'CHOOSE DISCIPLINE.', 'subscribe for daily motivation', col2=None, seed=3)

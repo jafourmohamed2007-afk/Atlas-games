@@ -200,6 +200,12 @@ def draw_toon(ctx, sk, col, alpha=1.0, glow=1.0, face='smile', t=0.0, seed=0.0, 
     rim = mix(col, (1, 1, 1), 0.45) if rim is True else rim
     lc = mix(col, (1, 1, 1), 0.0)
     ctx.save()
+    if shadow_y is not None and abs(ang) > 0.9:
+        # a lying body rests on its big head instead of sinking it through the floor
+        hc0 = (hip[0] + up[0] * (HEAD_Y - HIP_Y) * U, hip[1] + up[1] * (HEAD_Y - HIP_Y) * U)
+        lift = hc0[1] + HR - shadow_y
+        if lift > 0:
+            ctx.translate(0, -lift * min(1.0, (abs(ang) - 0.9) / 0.3))
     ctx.push_group()
     ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     # contact shadow

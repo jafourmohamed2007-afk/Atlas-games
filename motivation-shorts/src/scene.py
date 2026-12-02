@@ -599,15 +599,23 @@ def header(ctx, t, kicker, title, counter=None, until=99, glow=(1, 0.85, 0.4)):
     a = 1 - prog(t, until, until + 0.4)
     if a <= 0:
         return
-    text(ctx, kicker, W / 2, 80, 30, (0.85, 0.85, 0.92), ease_out(prog(t, 0.05, 0.4)) * a, font=FONT_B, spacing=2, stroke=4)
-    sc = lerp(2.2, 1.0, ease_out(prog(t, 0.35, 0.65)))
-    text(ctx, title, W / 2, 152, 70 if len(title) < 22 else 60, (1, 1, 1), prog(t, 0.35, 0.5) * a, glow=glow, scale=sc, stroke=6)
+    text(ctx, kicker, W / 2, 80, 30, (0.85, 0.85, 0.92), a, font=FONT_B, spacing=2, stroke=4)
+    sc = lerp(1.18, 1.0, ease_out(prog(t, 0.0, 0.35))) * (1 + 0.025 * math.sin(t * 5) * (1 - prog(t, 2.5, 3.0)))
+    text(ctx, title, W / 2, 152, 70 if len(title) < 22 else 60, (1, 1, 1), a, glow=glow, scale=sc, stroke=6)
     if counter:
         s, col = counter
         text(ctx, s, W / 2, 240, 60, col, prog(t, 1.0, 1.3) * a, glow=col, stroke=5)
 
 
 CUES = {}
+CAST_SFX = {
+    'flag': [('swoosh', 0.5, 0.4), ('boom', 0.95, 0.3), ('sparkle', 1.0, 0.4)], 'jump': [('boing', 0.5, 0.4), ('boing', 1.1, 0.35), ('cheer2', 0.6, 0.3)],
+    'cheer': [('cheer2', 0.4, 0.35)], 'flex': [('sparkle', 0.5, 0.4), ('bones', 0.4, 0.3)], 'thumbs': [('ding', 0.4, 0.45)],
+    'clap': [('applause', 0.35, 0.35)], 'shh': [('tick', 0.4, 0.4)], 'wave': [('pop', 0.4, 0.4)], 'hi5': [('hit', 1.15, 0.6), ('sparkle', 1.2, 0.4)],
+    'shrug': [('boing', 0.5, 0.25)], 'facepalm': [('hit', 0.45, 0.35), ('trombone', 0.6, 0.2)], 'shiver': [('heartbeat', 0.4, 0.4)],
+    'think': [('tick', 0.4, 0.35), ('tick', 0.8, 0.35)], 'shout': [('megaphone', 0.35, 0.12)], 'cry': [('aww', 0.4, 0.3)],
+    'dizzy': [('tick', 0.4, 0.3), ('boing', 0.5, 0.25)], 'ko': [('bones', 0.35, 0.4)], 'sleep': [('snore', 0.4, 0.4)],
+}
 
 
 def _cue(kind, t0):
@@ -855,17 +863,16 @@ class Video:
                     ctx.line_to(W / 2 + math.cos(a) * 1500, H * 0.5 + math.sin(a) * 1500)
                     ctx.set_source_rgba(1, 1, 1, 0.55 * k); ctx.set_line_width(r.uniform(3, 10)); ctx.stroke()
         # hook in the first seconds (retention)
-        if 0.25 < t < 3.2 and self.hook:
-            a = prog(t, 0.25, 0.4) * (1 - prog(t, 2.9, 3.2))
-            sc = lerp(1.6, 1, back_out(prog(t, 0.25, 0.55))) * (1 + 0.04 * math.sin(t * 9))
+        if t < 3.2 and self.hook:
+            a = 1 - prog(t, 2.9, 3.2)
+            sc = lerp(1.25, 1, back_out(prog(t, 0.0, 0.3))) * (1 + 0.04 * math.sin(t * 9))
             ctx.save(); ctx.translate(W / 2, 1640); ctx.scale(sc, sc)
             w = text_width(ctx, self.hook, 40, FONT) + 70
             rrect(ctx, -w / 2, -38, w, 76, 38); ctx.set_source_rgba(1, 0.2, 0.3, 0.92 * a); ctx.fill()
             text(ctx, self.hook, 0, 0, 40, (1, 1, 1), a, stroke=0)
             ctx.restore()
         # opening punch: flash from white instead of a fade from black
-        if t < 0.2:
-            ctx.set_source_rgba(1, 1, 1, 0.9 * (1 - t / 0.2) ** 2); ctx.paint()
+
         # retention progress bar
         p = clamp(t / self.DUR)
         ctx.rectangle(0, H - 12, W, 12); ctx.set_source_rgba(1, 1, 1, 0.12); ctx.fill()
@@ -873,14 +880,64 @@ class Video:
         g.add_color_stop_rgb(0, 1, 0.25, 0.35); g.add_color_stop_rgb(1, 1, 0.8, 0.25)
         ctx.rectangle(0, H - 12, W * p, 12); ctx.set_source(g); ctx.fill()
 
+    MOOD_SFX = {
+        'shock': [('boing', 0.3, 1.25), ('gasp', 0.22, 1.0)], 'scared': [('gasp', 0.3, 1.0)], 'cry': [('aww', 0.22, 1.1)],
+        'ko': [('bones', 0.35, 1.0), ('tick', 0.2, 1.6)], 'dizzy': [('tick', 0.25, 1.4), ('boing', 0.2, 0.8)],
+        'grin': [('sparkle', 0.3, 1.0)], 'laugh': [('pop', 0.3, 0.8), ('pop', 0.25, 1.0)], 'proud': [('chime', 0.25, 1.0)],
+        'strain': [('bones', 0.22, 1.2)], 'angry': [('hit', 0.25, 0.8)], 'smug': [('tick', 0.22, 0.9)], 'sleep': [('snore', 0.25, 1.0)],
+        'determined': [('swoosh', 0.22, 1.2)], 'hopeful': [('chime', 0.2, 1.2)], 'sad': [('down', 0.18, 1.0)],
+        'shout': [('megaphone', 0.1, 1.1)], 'worried': [('heartbeat', 0.25, 1.0)],
+    }
+
+    def auto_sfx(self, mx):
+        """layered sound design that follows the picture: faces, name tags, camera whips, the hook, the end scene"""
+        rnd = random.Random(11)
+        moods = self.mood_map()
+        for name, keys in moods.items():
+            last = None
+            for (tm, fc) in keys:
+                if tm > 0.2 and isinstance(fc, str) and fc != last and tm < self.DUR - 8:
+                    for j, (snd, vol, rate) in enumerate(self.MOOD_SFX.get(fc, [])):
+                        mx.add(snd, tm + j * 0.06, vol, rate=rate * rnd.uniform(0.94, 1.06), pan=rnd.uniform(-0.3, 0.3))
+                last = fc
+        # name tags pop in one by one
+        for i, ch in enumerate(sorted(self.chars, key=lambda c: c.row)):
+            for k in range(1, int(4 * FPS)):
+                if self.tag_alpha(k / FPS, ch) > 0.5:
+                    mx.add('pop', k / FPS, 0.3, rate=1 + 0.08 * i)
+                    break
+        # whoosh on every fast camera move
+        tr = self.camtrack()
+        lastw = -9
+        for i in range(2, len(tr) - 1):
+            v = math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]) * tr[i][2] + abs(tr[i][2] - tr[i - 1][2]) * 900
+            if v > 14 and i / FPS - lastw > 1.2:
+                mx.add('whoosh', i / FPS, 0.28, rate=rnd.uniform(0.9, 1.1)); lastw = i / FPS
+        # the opening: title hit + hook notification
+        mx.add('boom', 0.0, 0.35); mx.add('swoosh', 0.0, 0.4); mx.add('notif', 0.15, 0.5)
+        # a riser builds into every verdict stamp
+        for (kind, t0) in CUES:
+            if kind == 'stamp' and t0 > 1.2:
+                mx.add('riser', t0 - 1.0, 0.18, length=1.0, fout=0.1)
+            if kind.startswith('cast:'):
+                act = kind[5:]
+                mx.add('thump', t0, 0.35); mx.add('pop', t0 + 0.02, 0.3)
+                for (snd, dt, vol) in CAST_SFX.get(act, []):
+                    mx.add(snd, t0 + dt, vol)
+
+    def sat(self, t):
+        """colour saturation of the final grade (1 = untouched, 0 = black and white)"""
+        return 1.25
+
     def post(self, surf, t):
         """grade every frame: punchier contrast + saturation, film grain, RGB split on impacts"""
         surf.flush()
         a = np.ndarray((H, W, 4), np.uint8, surf.get_data())
-        c = a[:, :, :3].astype(np.int16)
-        c = LUT[c]
+        c = a[:, :, :3].astype(np.int32)
+        c = LUT[c].astype(np.int32)
         g = (c[:, :, 2] * 77 + c[:, :, 1] * 150 + c[:, :, 0] * 29) >> 8
-        c = g[:, :, None] + ((c - g[:, :, None]) * 5 >> 2)
+        sat = int(round(self.sat(t) * 64))
+        c = g[:, :, None] + ((c - g[:, :, None]) * sat >> 6)
         c += GRAIN[int(t * FPS) % len(GRAIN)][:, :, None]
         ab = 0.0
         for ts in self.impacts():
@@ -939,6 +996,7 @@ class Video:
                 mx.add('impact', t0, 0.45); mx.add('swoosh', max(0, t0 - 0.08), 0.3)
         for ts in self.impacts():
             mx.add('boom', ts, 0.25)
+        self.auto_sfx(mx)
         if self.cta:
             self.cta.audio(mx)
         mx.write(path)

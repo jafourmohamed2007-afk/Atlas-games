@@ -176,6 +176,8 @@ def draw_cast(ctx, t, t0, cast, gy=1650, scale=1.32, tag=True, from_y=None):
         ts = t0 + 0.25 + i * 0.16
         if t < ts:
             continue
+        from scene import _cue
+        _cue('cast:' + action, ts + 0.28)
         u = t - ts
         # drop in from above with a squash and a dust puff
         land = 0.28
